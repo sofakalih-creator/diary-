@@ -1,0 +1,450 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Дневник оценок</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root{--bg:#fdf6f9;--card:#fff;--text:#4a3f55;--hint:#95879f;--accent:#b9a4e3;--soft:#f1ebfb;--pink:#fbe0ea;--mint:#e0f4ea}
+  *{box-sizing:border-box}
+  body{margin:0;padding:14px;background:var(--bg);color:var(--text);font:16px/1.4 system-ui,sans-serif}
+  h1{font-size:22px;margin:0 0 12px}
+  h2{font-size:14px;color:var(--hint);margin:0 0 8px}
+  .card{background:var(--card);border-radius:18px;padding:14px;margin-bottom:12px;box-shadow:0 2px 10px #b9a4e322}
+  .row{display:flex;gap:8px;align-items:center;margin-top:8px}
+  .row:first-of-type{margin-top:0}
+  select,input,button{font:inherit;color:var(--text);border:0;border-radius:12px;padding:10px 12px;background:var(--soft)}
+  select,input{width:100%;min-width:0}
+  button{cursor:pointer;white-space:nowrap}
+  .primary{background:var(--accent);color:#2f2440;font-weight:600;width:100%;margin-top:10px}
+  .tabs{display:flex;gap:8px;margin-bottom:12px}
+  .tabs button{flex:1;background:var(--card)}
+  .tabs button.on{background:var(--pink);font-weight:600}
+  .avgbox{background:var(--mint)}
+  .avg{font-size:46px;font-weight:700;line-height:1.1}
+  .hint{color:var(--hint);font-size:14px}
+  ul{list-style:none;margin:0;padding:0}
+  li{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--soft)}
+  li:last-child{border:0}
+  li b{font-size:19px;min-width:48px}
+  li span{flex:1;min-width:0;overflow-wrap:anywhere}
+  li button{padding:4px 10px}
+  .coef{width:72px;flex:none}
+  summary{cursor:pointer;font-weight:600}
+  details[open] summary{margin-bottom:8px}
+  #error{position:sticky;bottom:8px;background:#ffd9d9;color:#8c1f28;border-radius:12px;padding:10px 12px}
+  #error:empty{display:none}
+  #cancel{width:100%;margin-top:8px}
+  [hidden]{display:none!important}
+</style>
+</head>
+<body>
+<h1>🌸 Дневник оценок</h1>
+<div class="tabs" id="tabs"></div>
+
+<div class="card">
+  <h2>Предмет</h2>
+  <div class="row">
+    <select id="subject" aria-label="Предмет"></select>
+    <button id="delSubject" aria-label="Удалить предмет">🗑</button>
+  </div>
+  <div class="row">
+    <input id="newName" placeholder="Новый предмет" maxlength="40">
+    <button id="addSubject">Добавить</button>
+  </div>
+</div>
+
+<div id="work">
+  <div class="card avgbox">
+    <h2>Семестровая оценка</h2>
+    <div class="avg" id="avg">—</div>
+    <div class="hint" id="byType"></div>
+    </div>
+
+  <div class="card">
+    <h2>Экзамен и итоговая</h2>
+    <div class="row"><input id="exam" inputmode="decimal" placeholder="Оценка за экзамен"></div>
+    <button class="primary" id="saveExam">Сохранить экзамен</button>
+    <div class="avg" id="final" style="margin-top:8px">—</div>
+    <div class="hint">Итоговая = семестровая × 0,4 + экзамен × 0,6</div>
+  </div>
+
+  <div class="card" id="form">
+    <h2 id="formTitle">Новая оценка</h2>
+    <div class="row"><select id="type" aria-label="Тип работы"></select></div>
+    <div class="row"><input id="value" inputmode="decimal" placeholder="Оценка, например 8 или 7,5"></div>
+    <button class="primary" id="save">Записать</button>
+    <button id="cancel" hidden>Отмена</button>
+  </div>
+
+  <div class="card">
+    <h2>Оценки</h2>
+    <ul id="list"></ul>
+  </div>
+
+  <div class="card">
+    <h2>🎯 Что получить до цели</h2>
+    <div class="row"><input id="target" inputmode="decimal" placeholder="Хочу балл, например 8"></div>
+    <div class="row"><select id="goalType" aria-label="Тип будущей работы"></select></div>
+    <div id="goal" class="hint" style="margin-top:8px"></div>
+  </div>
+
+  <div class="card">
+    <details id="typesBox">
+      <summary>Типы работ и коэффициенты</summary>
+      <div class="hint">Свои для каждого предмета</div>
+      <ul id="types"></ul>
+      <div class="row">
+        <input id="typeName" placeholder="Новый тип" maxlength="30">
+        <input id="typeCoef" class="coef" inputmode="decimal" placeholder="0,1">
+        <button id="addType" aria-label="Добавить тип">＋</button>
+      </div>
+    </details>
+  </div>
+</div>
+
+<div class="card">
+  <h2>⏰ Мои экзамены</h2>
+  <ul id="plan"></ul>
+  <div class="row"><input id="planName" placeholder="Предмет" maxlength="40" list="names"><datalist id="names"></datalist></div>
+  <div class="row"><input id="planDate" type="date" aria-label="Дата экзамена"><button id="addPlan">Добавить</button></div>
+</div>
+
+<div class="card">
+  <h2>Все предметы за семестр</h2>
+  <div class="hint">Итоговая, а до экзамена семестровая</div>
+  <ul id="summary"></ul>
+</div>
+<div id="error" role="alert"></div>
+
+<script>
+const tg = window.Telegram && window.Telegram.WebApp;
+if (tg) { tg.ready(); tg.expand(); }
+const cloud = tg && tg.initData && tg.isVersionAtLeast('6.9') ? tg.CloudStorage : null;
+if (cloud) { tg.setHeaderColor('#fdf6f9'); tg.setBackgroundColor('#fdf6f9'); }
+
+const $ = id => document.getElementById(id);
+const DEFAULT_TYPES = [['k','Контрольная (УСР)',0.5], ['o','Устный ответ',0.2], ['t','Тест',0.2]];
+let state = { subjects: [], current: null, sem: 1 };
+const types = {};    // предмет -> [[id, название, коэффициент]]
+let plan = [];       // [[id, название, дата ГГГГ-ММ-ДД]]
+const exams = {};    // предмет_семестр -> оценка за экзамен
+const grades = {};   // предмет_семестр -> [[оценка, id типа, дата]]
+let editing = null;  // номер редактируемой оценки
+let busy = true;
+
+const get = key => new Promise((ok, fail) => {
+  if (cloud) cloud.getItem(key, (e, v) => e ? fail(e) : ok(v));
+  else ok(localStorage.getItem('diary_' + key));
+});
+const set = (key, val) => new Promise((ok, fail) => {
+  const s = JSON.stringify(val);
+  if (cloud) cloud.setItem(key, s, e => e ? fail(e) : ok());
+  else { try { localStorage.setItem('diary_' + key, s); ok(); } catch (e) { fail(e); } }
+});
+const remove = key => cloud ? cloud.removeItem(key) : localStorage.removeItem('diary_' + key);
+
+const error = t => $('error').textContent = t;
+const num = (s, digits) => {
+  s = String(s).trim().replace(',', '.');
+  return new RegExp('^\\d+(\\.\\d{1,' + digits + '})?$').test(s) ? Number(s) : NaN;
+};
+const fmt = n => String(n).replace('.', ',');
+const show = a => a === null ? '—' : a.toFixed(2).replace('.', ',');
+const uid = () => Date.now().toString(36);
+const key = (id, sem = state.sem) => 's_' + id + '_' + sem;
+
+// Семестровая = сумма (средний по типу × коэффициент типа)
+function stats(id, list) {
+  let sum = 0;
+  const parts = [];
+  for (const [tid, name, coef] of types[id] || []) {
+    const v = list.filter(g => g[1] === tid).map(g => g[0]);
+    if (!v.length) continue;
+    const total = v.reduce((a, b) => a + b, 0);
+    sum += coef * total / v.length;
+    parts.push({ tid, name, coef, total, count: v.length, avg: total / v.length });
+  }
+  return { avg: parts.length ? sum : null, sum, parts };
+}
+const finalGrade = (semester, exam) =>
+  semester === null || exam == null ? null : semester * 0.4 + exam * 0.6;
+
+const confirmBox = text => new Promise(ok => {
+  if (cloud) tg.showConfirm(text, ok);
+  else ok(window.confirm(text));
+});
+
+// Не даём нажать дважды, пока идёт сохранение
+async function run(action) {
+  if (busy) return;
+  busy = true;
+  error('');
+  try { await action(); }
+  catch (e) { error('Не удалось сохранить: ' + (e.message || e)); }
+  busy = false;
+  render();
+}
+
+async function put(store, storeKey, cacheKey, value) {
+  await set(storeKey, value);
+  store[cacheKey] = value;
+}
+async function saveState(next) {
+  await set('state', next);
+  state = next;
+}
+
+function button(text, label, onClick) {
+  const b = document.createElement('button');
+  b.textContent = text;
+  b.setAttribute('aria-label', label);
+  b.onclick = onClick;
+  return b;
+}
+function item(title, text, ...extra) {
+  const li = document.createElement('li');
+  const b = document.createElement('b');
+  const span = document.createElement('span');
+  b.textContent = title;
+  span.textContent = text;
+  li.append(...(title === null ? [span] : [b, span]), ...extra);
+  return li;
+}
+function options(select, list) {
+  const old = select.value;
+  select.replaceChildren(...list.map(t => new Option(t[1], t[0])));
+  if (list.some(t => t[0] === old)) select.value = old;
+}
+
+function daysLeft(date) {
+  const [y, m, d] = date.split('-').map(Number);
+  const now = new Date();
+  return Math.round((Date.UTC(y, m - 1, d) - Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5);
+}
+function renderPlan() {
+  $('names').replaceChildren(...state.subjects.map(s => new Option(s[1])));
+  // сначала ближайшие, прошедшие в конце
+  const sorted = [...plan].sort((a, b) =>
+    (daysLeft(a[2]) < 0) - (daysLeft(b[2]) < 0) || a[2].localeCompare(b[2]));
+  $('plan').replaceChildren(...sorted.map(e => {
+    const n = daysLeft(e[2]);
+    const word = n % 10 === 1 && n % 100 !== 11 ? 'день'
+      : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'дня' : 'дней';
+    const left = n < 0 ? 'прошёл' : n === 0 ? 'сегодня!' : n === 1 ? 'завтра' : 'через ' + n + ' ' + word;
+    return item(null, e[1] + ' · ' + e[2].split('-').reverse().join('.') + ' · ' + left,
+      button('✕', 'Удалить экзамен', () => run(async () => {
+        if (!await confirmBox('Удалить этот экзамен из списка?')) return;
+        const next = plan.filter(x => x[0] !== e[0]);
+        await set('plan', next);
+        plan = next;
+      })));
+  }));
+}
+
+function render() {
+  renderPlan();
+  const id = state.current;
+  $('tabs').replaceChildren(...[1, 2].map(n => {
+    const b = button(n + ' семестр', n + ' семестр', () => run(async () => {
+      stopEdit();
+      await saveState({ ...state, sem: n });
+    }));
+    if (state.sem === n) b.className = 'on';
+    return b;
+  }));
+
+  options($('subject'), state.subjects.length ? state.subjects : [['', 'Сначала добавьте предмет']]);
+  if (id) $('subject').value = id;
+  $('work').hidden = !id;
+
+  $('summary').replaceChildren(...state.subjects.map(s => {
+    const semester = stats(s[0], grades[key(s[0])] || []).avg;
+    return item(show(finalGrade(semester, exams[key(s[0])]) ?? semester), s[1]);
+  }));
+  if (!id) return;
+
+  const list = grades[key(id)] || [];
+  const s = stats(id, list);
+  $('avg').textContent = show(s.avg);
+  $('byType').textContent = s.parts.map(p => p.name + ': ' + show(p.avg)).join(' · ');
+  const exam = exams[key(id)];
+  $('final').textContent = show(finalGrade(s.avg, exam));
+  // не затираем то, что человек сейчас печатает
+  if (document.activeElement !== $('exam')) $('exam').value = exam == null ? '' : fmt(exam);
+
+  options($('type'), types[id]);
+  options($('goalType'), types[id]);
+
+  $('formTitle').textContent = editing === null ? 'Новая оценка' : 'Изменить оценку';
+  $('save').textContent = editing === null ? 'Записать' : 'Сохранить';
+  $('cancel').hidden = editing === null;
+
+  $('list').replaceChildren(...list.map((g, i) => {
+    const t = types[id].find(x => x[0] === g[1]);
+    return item(fmt(g[0]), (t ? t[1] : '?') + ' · ' + g[2],
+      button('✎', 'Изменить оценку', () => startEdit(i)),
+      button('✕', 'Удалить оценку', () => run(async () => {
+        if (!await confirmBox('Удалить эту оценку?')) return;
+        stopEdit();
+        await put(grades, key(id), key(id), list.filter((_, n) => n !== i));
+      })));
+  }).reverse());
+
+  $('types').replaceChildren(...types[id].map(t => {
+    const input = document.createElement('input');
+    input.className = 'coef';
+    input.inputMode = 'decimal';
+    input.value = fmt(t[2]);
+    input.setAttribute('aria-label', 'Коэффициент: ' + t[1]);
+    input.onchange = () => run(async () => {
+      const c = num(input.value, 2);
+      if (!(c > 0 && c <= 100)) return error('Коэффициент: число больше 0, например 0,25');
+      await put(types, 't_' + id, id, types[id].map(x => x[0] === t[0] ? [x[0], x[1], c] : x));
+    });
+    return item(null, t[1], input, button('✕', 'Удалить тип', () => run(async () => {
+      if ([1, 2].some(n => (grades[key(id, n)] || []).some(g => g[1] === t[0])))
+        return error('По этому типу есть оценки. Сначала удалите или измените их.');
+      if (types[id].length === 1) return error('Нужен хотя бы один тип работ');
+      await put(types, 't_' + id, id, types[id].filter(x => x[0] !== t[0]));
+    })));
+  }));
+
+  goal();
+}
+
+function goal() {
+  const id = state.current;
+  const out = $('goal');
+  if (!id) return;
+  if (!$('target').value.trim()) return out.textContent = '';
+  const target = num($('target').value, 2);
+  if (!(target >= 1 && target <= 10)) return out.textContent = 'Введите число от 1 до 10';
+  const s = stats(id, grades[key(id)] || []);
+  const t = types[id].find(x => x[0] === $('goalType').value);
+  if (!t) return;
+  const part = s.parts.find(p => p.tid === t[0]) || { total: 0, count: 0, avg: 0 };
+  const needAvg = (target - s.sum + t[2] * part.avg) / t[2];
+  out.replaceChildren(...[1, 2, 3].map(n => {
+    const x = (needAvg * (part.count + n) - part.total) / n;
+    const need = Math.ceil(x * 10 - 1e-7) / 10;
+    const label = n === 1 ? 'Одна оценка' : n + ' оценки';
+    const text = need > 10 ? 'не хватит даже десяток'
+      : need <= 1 ? 'подойдёт любая'
+      : (n === 1 ? 'не ниже ' : 'в среднем не ниже ') + fmt(need);
+    const p = document.createElement('div');
+    p.textContent = label + ': ' + text;
+    return p;
+  }));
+  if (s.avg !== null) {
+    const y = Math.ceil((target - 0.4 * s.avg) / 0.6 * 10 - 1e-7) / 10;
+    const p = document.createElement('div');
+    p.textContent = 'Для итоговой ' + fmt(target) + ' на экзамене: ' +
+      (y > 10 ? 'не хватит даже десятки' : y <= 1 ? 'подойдёт любая' : 'не ниже ' + fmt(y));
+    out.append(p);
+  }
+}
+
+function startEdit(i) {
+  const g = grades[key(state.current)][i];
+  editing = i;
+  render();
+  $('type').value = g[1];
+  $('value').value = fmt(g[0]);
+  $('form').scrollIntoView({ behavior: 'smooth' });
+}
+function stopEdit() {
+  editing = null;
+  $('value').value = '';
+}
+
+$('addSubject').onclick = () => run(async () => {
+  const name = $('newName').value.trim();
+  if (!name) return error('Введите название предмета');
+  if (state.subjects.some(s => s[1].toLowerCase() === name.toLowerCase()))
+    return error('Такой предмет уже есть');
+  const id = uid();
+  await put(types, 't_' + id, id, DEFAULT_TYPES);
+  stopEdit();
+  await saveState({ ...state, subjects: [...state.subjects, [id, name]], current: id });
+  $('newName').value = '';
+});
+
+$('delSubject').onclick = () => run(async () => {
+  const id = state.current;
+  if (!id || !await confirmBox('Удалить предмет и все его оценки за оба семестра?')) return;
+  const subjects = state.subjects.filter(s => s[0] !== id);
+  stopEdit();
+  await saveState({ ...state, subjects, current: subjects[0] ? subjects[0][0] : null });
+  [key(id, 1), key(id, 2), 'e_' + id + '_1', 'e_' + id + '_2', 't_' + id].forEach(remove);
+});
+
+$('save').onclick = () => run(async () => {
+  const id = state.current;
+  const v = num($('value').value, 1);
+  if (!(v >= 1 && v <= 10)) return error('Оценка: от 1 до 10, не больше одного знака после запятой');
+  const list = [...(grades[key(id)] || [])];
+  const date = editing === null ? new Date().toLocaleDateString('ru-RU') : list[editing][2];
+  const grade = [v, $('type').value, date];
+  if (editing === null) list.push(grade); else list[editing] = grade;
+  await put(grades, key(id), key(id), list);
+  stopEdit();
+});
+
+$('addType').onclick = () => run(async () => {
+  const id = state.current;
+  const name = $('typeName').value.trim();
+  const c = num($('typeCoef').value, 2);
+  if (!name) return error('Введите название типа работы');
+  if (!(c > 0 && c <= 100)) return error('Коэффициент: число больше 0, например 0,25');
+  await put(types, 't_' + id, id, [...types[id], [uid(), name, c]]);
+  $('typeName').value = $('typeCoef').value = '';
+});
+
+$('addPlan').onclick = () => run(async () => {
+  const name = $('planName').value.trim();
+  const date = $('planDate').value;
+  if (!name || !date) return error('Введите предмет и дату экзамена');
+  const next = [...plan, [uid(), name, date]];
+  await set('plan', next);
+  plan = next;
+  $('planName').value = $('planDate').value = '';
+});
+
+$('saveExam').onclick = () => run(async () => {
+  const k = key(state.current);
+  const text = $('exam').value.trim();
+  const v = text ? num(text, 1) : null;
+  if (text && !(v >= 1 && v <= 10)) return error('Экзамен: от 1 до 10, не больше одного знака после запятой');
+  await put(exams, 'e' + k.slice(1), k, v);
+});
+
+$('cancel').onclick = () => { stopEdit(); render(); };
+$('subject').onchange = e => {
+  const current = e.target.value;
+  run(async () => { stopEdit(); await saveState({ ...state, current }); });
+};
+$('target').oninput = $('goalType').onchange = goal;
+
+(async () => {
+  try {
+    const saved = await get('state');
+    if (saved) state = JSON.parse(saved);
+    plan = JSON.parse(await get('plan') || '[]');
+    for (const [id] of state.subjects) {
+      types[id] = JSON.parse(await get('t_' + id) || 'null') || DEFAULT_TYPES;
+      for (const n of [1, 2]) {
+        grades[key(id, n)] = JSON.parse(await get(key(id, n)) || '[]');
+        exams[key(id, n)] = JSON.parse(await get('e_' + id + '_' + n) || 'null');
+      }
+    }
+    busy = false;
+    render();
+  } catch (e) {
+    error('Не удалось загрузить оценки. Закройте и откройте приложение снова.');
+  }
+})();
+</script>
+</body>
+</html>
